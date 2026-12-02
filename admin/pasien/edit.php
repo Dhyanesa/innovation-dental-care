@@ -17,6 +17,7 @@ if ($id_pasien <= 0) {
     exit;
 }
 
+// Mengambil data pasien dan akun pengguna
 $query = "SELECT
             pasien.*,
             users.id_user,
@@ -41,6 +42,24 @@ if (!$pasien) {
 
 $pesan = "";
 
+$pilihan_perawatan = [
+    'Behel',
+    'Kontrol Gigi',
+    'Scaling',
+    'Tambal Gigi'
+];
+
+// Memeriksa apakah jenis perawatan lama termasuk pilihan tersedia
+$jenis_lama = $pasien['jenis_perawatan'];
+
+if (in_array($jenis_lama, $pilihan_perawatan, true)) {
+    $jenis_perawatan_pilihan = $jenis_lama;
+    $jenis_perawatan_lainnya = '';
+} else {
+    $jenis_perawatan_pilihan = 'Lainnya';
+    $jenis_perawatan_lainnya = $jenis_lama;
+}
+
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
     $nama_lengkap = trim($_POST['nama_lengkap'] ?? '');
@@ -48,13 +67,27 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     $email = trim($_POST['email'] ?? '');
     $no_telepon = trim($_POST['no_telepon'] ?? '');
 
+    // Input password baru
+    $password_baru = $_POST['password_baru'] ?? '';
+    $konfirmasi_password = $_POST['konfirmasi_password'] ?? '';
+
     $tanggal_mulai = !empty($_POST['tanggal_mulai_perawatan'])
         ? $_POST['tanggal_mulai_perawatan']
         : null;
 
-    $jenis_perawatan = $_POST['jenis_perawatan'] ?? '';
+    $jenis_perawatan_pilihan = $_POST['jenis_perawatan'] ?? '';
+    $jenis_perawatan_lainnya = trim($_POST['jenis_perawatan_lainnya'] ?? '');
+
+    // Jika memilih Lainnya, gunakan isi kolom sendiri
+    if ($jenis_perawatan_pilihan === 'Lainnya') {
+        $jenis_perawatan = $jenis_perawatan_lainnya;
+    } else {
+        $jenis_perawatan = $jenis_perawatan_pilihan;
+    }
+
     $status_pasien = $_POST['status_pasien'] ?? '';
 
+    // Validasi data
     if (
         $nama_lengkap === '' ||
         $username === '' ||
@@ -62,14 +95,45 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         $no_telepon === ''
     ) {
         $pesan = "Semua data wajib diisi kecuali tanggal mulai perawatan.";
+
+    } elseif (!preg_match('/^[0-9]{12,13}$/', $no_telepon)) {
+        $pesan = "Nomor HP harus terdiri dari 12 sampai 13 angka saja.";
+
     } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
         $pesan = "Format email tidak valid.";
-    } elseif (!in_array($jenis_perawatan, ['Behel', 'Scaling', 'Tambal Gigi', 'Lainnya'], true)) {
+
+    } elseif (
+        ($password_baru !== '' || $konfirmasi_password !== '') &&
+        ($password_baru === '' || $konfirmasi_password === '')
+    ) {
+        $pesan = "Password baru dan konfirmasi password harus diisi.";
+
+    } elseif (
+        $password_baru !== '' &&
+        $password_baru !== $konfirmasi_password
+    ) {
+        $pesan = "Password baru dan konfirmasi password tidak sama.";
+
+    } elseif (
+        $password_baru !== '' &&
+        strlen($password_baru) < 8
+    ) {
+        $pesan = "Password baru minimal harus 8 karakter.";
+
+    } elseif (
+        !in_array($jenis_perawatan_pilihan, array_merge($pilihan_perawatan, ['Lainnya']), true)
+    ) {
         $pesan = "Jenis perawatan tidak valid.";
+
+    } elseif ($jenis_perawatan === '') {
+        $pesan = "Silakan isi jenis perawatan lainnya.";
+
     } elseif (!in_array($status_pasien, ['aktif', 'tidak_aktif'], true)) {
         $pesan = "Status pasien tidak valid.";
+
     } else {
 
+        // Mengecek username dan email agar tidak digunakan akun lain
         $cek = mysqli_prepare(
             $conn,
             "SELECT id_user FROM users
@@ -90,11 +154,14 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
         if (mysqli_num_rows($hasil_cek) > 0) {
             $pesan = "Username atau email sudah digunakan pengguna lain.";
+
         } else {
 
             mysqli_begin_transaction($conn);
 
             try {
+
+                // Memperbarui data akun pengguna
                 $update_user = mysqli_prepare(
                     $conn,
                     "UPDATE users
@@ -115,6 +182,34 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                     throw new Exception("Gagal memperbarui data akun.");
                 }
 
+                // Memperbarui password jika admin mengisi password baru
+                if ($password_baru !== '') {
+
+                    $password_hash = password_hash(
+                        $password_baru,
+                        PASSWORD_DEFAULT
+                    );
+
+                    $update_password = mysqli_prepare(
+                        $conn,
+                        "UPDATE users
+                         SET password = ?
+                         WHERE id_user = ?"
+                    );
+
+                    mysqli_stmt_bind_param(
+                        $update_password,
+                        "si",
+                        $password_hash,
+                        $pasien['id_user']
+                    );
+
+                    if (!mysqli_stmt_execute($update_password)) {
+                        throw new Exception("Gagal memperbarui password pasien.");
+                    }
+                }
+
+                // Memperbarui data pasien
                 $update_pasien = mysqli_prepare(
                     $conn,
                     "UPDATE pasien
@@ -139,6 +234,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                     throw new Exception("Gagal memperbarui data pasien.");
                 }
 
+                // Menyimpan seluruh perubahan
                 mysqli_commit($conn);
 
                 echo "<script>
@@ -148,6 +244,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 exit;
 
             } catch (Exception $e) {
+
                 mysqli_rollback($conn);
                 $pesan = $e->getMessage();
             }
@@ -306,6 +403,12 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             transform: translateY(-2px);
         }
 
+        .patient-form-hint {
+            color: #96a7b8;
+            font-size: 10px;
+            line-height: 1.5;
+        }
+
         @media (max-width: 768px) {
             .patient-form-grid {
                 grid-template-columns: 1fr;
@@ -367,7 +470,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             <div class="admin-profile">
                 <div class="profile-icon">A</div>
                 <div>
-                    <strong><?= htmlspecialchars($_SESSION['nama_lengkap']); ?></strong>
+                    <strong><?= htmlspecialchars($_SESSION['nama_lengkap'] ?? 'Admin'); ?></strong>
                     <small>Administrator</small>
                 </div>
             </div>
@@ -402,61 +505,160 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
                     <div class="patient-form-group full-width">
                         <label>Nama Lengkap</label>
-                        <input type="text" name="nama_lengkap"
-                            value="<?= htmlspecialchars($pasien['nama_lengkap']); ?>" required>
+                        <input
+                            type="text"
+                            name="nama_lengkap"
+                            value="<?= htmlspecialchars($pasien['nama_lengkap']); ?>"
+                            required>
                     </div>
 
                     <div class="patient-form-group">
                         <label>Username</label>
-                        <input type="text" name="username"
-                            value="<?= htmlspecialchars($pasien['username']); ?>" required>
+                        <input
+                            type="text"
+                            name="username"
+                            value="<?= htmlspecialchars($pasien['username']); ?>"
+                            required>
                     </div>
 
                     <div class="patient-form-group">
                         <label>Email</label>
-                        <input type="email" name="email"
-                            value="<?= htmlspecialchars($pasien['email']); ?>" required>
+                        <input
+                            type="email"
+                            name="email"
+                            value="<?= htmlspecialchars($pasien['email']); ?>"
+                            required>
+                    </div>
+
+                    <!-- Password Baru -->
+                    <div class="patient-form-group">
+                        <label>Password Baru</label>
+                        <input
+                            type="password"
+                            name="password_baru"
+                            placeholder="Masukkan password baru"
+                            minlength="8"
+                            autocomplete="new-password">
+
+                        <small class="patient-form-hint">
+                            Kosongkan jika tidak ingin mengganti password.
+                            Minimal 8 karakter.
+                        </small>
+                    </div>
+
+                    <!-- Konfirmasi Password -->
+                    <div class="patient-form-group">
+                        <label>Konfirmasi Password Baru</label>
+                        <input
+                            type="password"
+                            name="konfirmasi_password"
+                            placeholder="Ulangi password baru"
+                            minlength="8"
+                            autocomplete="new-password">
                     </div>
 
                     <div class="patient-form-group">
                         <label>Nomor Telepon</label>
-                        <input type="text" name="no_telepon"
-                            value="<?= htmlspecialchars($pasien['no_telepon']); ?>" required>
+                        <input
+                            type="text"
+                            name="no_telepon"
+                            id="no_telepon"
+                            value="<?= htmlspecialchars($pasien['no_telepon']); ?>"
+                            placeholder="Masukkan 12-13 angka"
+                            inputmode="numeric"
+                            minlength="12"
+                            maxlength="13"
+                            pattern="[0-9]{12,13}"
+                            title="Nomor HP harus terdiri dari 12 sampai 13 angka."
+                            oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 13)"
+                            required>
+
+                        <small class="patient-form-hint">
+                            Nomor HP hanya boleh angka, sebanyak 12–13 digit.
+                        </small>
                     </div>
 
                     <div class="patient-form-group">
                         <label>Tanggal Mulai Perawatan</label>
-                        <input type="date" name="tanggal_mulai_perawatan"
+                        <input
+                            type="date"
+                            name="tanggal_mulai_perawatan"
                             value="<?= htmlspecialchars($pasien['tanggal_mulai_perawatan'] ?? ''); ?>">
                     </div>
 
                     <div class="patient-form-group">
                         <label>Jenis Perawatan</label>
-                        <select name="jenis_perawatan" required>
-                            <option value="Behel" <?= $pasien['jenis_perawatan'] == 'Behel' ? 'selected' : ''; ?>>Behel</option>
-                            <option value="Scaling" <?= $pasien['jenis_perawatan'] == 'Scaling' ? 'selected' : ''; ?>>Scaling</option>
-                            <option value="Tambal Gigi" <?= $pasien['jenis_perawatan'] == 'Tambal Gigi' ? 'selected' : ''; ?>>Tambal Gigi</option>
-                            <option value="Lainnya" <?= $pasien['jenis_perawatan'] == 'Lainnya' ? 'selected' : ''; ?>>Lainnya</option>
+                        <select name="jenis_perawatan" id="jenis_perawatan" required>
+
+                            <?php foreach ($pilihan_perawatan as $pilihan) : ?>
+                                <option
+                                    value="<?= htmlspecialchars($pilihan); ?>"
+                                    <?= $jenis_perawatan_pilihan === $pilihan ? 'selected' : ''; ?>>
+                                    <?= htmlspecialchars($pilihan); ?>
+                                </option>
+                            <?php endforeach; ?>
+
+                            <option
+                                value="Lainnya"
+                                <?= $jenis_perawatan_pilihan === 'Lainnya' ? 'selected' : ''; ?>>
+                                Lainnya
+                            </option>
+
                         </select>
+                    </div>
+
+                    <div
+                        class="patient-form-group"
+                        id="kolom_perawatan_lainnya"
+                        style="<?= $jenis_perawatan_pilihan === 'Lainnya' ? '' : 'display:none;'; ?>">
+
+                        <label>Masukkan Jenis Perawatan</label>
+
+                        <input
+                            type="text"
+                            name="jenis_perawatan_lainnya"
+                            id="jenis_perawatan_lainnya"
+                            value="<?= htmlspecialchars($jenis_perawatan_lainnya); ?>"
+                            placeholder="Contoh: Cabut Gigi"
+                            <?= $jenis_perawatan_pilihan === 'Lainnya' ? 'required' : ''; ?>>
                     </div>
 
                     <div class="patient-form-group">
                         <label>Status Pasien</label>
                         <select name="status_pasien" required>
-                            <option value="aktif" <?= $pasien['status_pasien'] == 'aktif' ? 'selected' : ''; ?>>Aktif</option>
-                            <option value="tidak_aktif" <?= $pasien['status_pasien'] == 'tidak_aktif' ? 'selected' : ''; ?>>Tidak Aktif</option>
+
+                            <option
+                                value="aktif"
+                                <?= $pasien['status_pasien'] == 'aktif' ? 'selected' : ''; ?>>
+                                Aktif
+                            </option>
+
+                            <option
+                                value="tidak_aktif"
+                                <?= $pasien['status_pasien'] == 'tidak_aktif' ? 'selected' : ''; ?>>
+                                Tidak Aktif
+                            </option>
+
                         </select>
                     </div>
 
                 </div>
 
                 <div class="patient-form-info">
-                    <strong>Informasi:</strong> Perubahan data akan langsung diperbarui pada akun pasien yang bersangkutan.
+                    <strong>Informasi:</strong>
+                    Perubahan data akan langsung diperbarui pada akun pasien
+                    yang bersangkutan. Password hanya akan berubah jika admin
+                    mengisi password baru dan konfirmasinya.
                 </div>
 
                 <div class="patient-form-actions">
-                    <a href="index.php" class="patient-btn patient-btn-cancel">Batal</a>
-                    <button type="submit" class="patient-btn patient-btn-save">Simpan Perubahan</button>
+                    <a href="index.php" class="patient-btn patient-btn-cancel">
+                        Batal
+                    </a>
+
+                    <button type="submit" class="patient-btn patient-btn-save">
+                        Simpan Perubahan
+                    </button>
                 </div>
 
             </form>
@@ -470,6 +672,28 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     </main>
 
 </div>
+
+<script>
+// Menampilkan kolom jenis perawatan lainnya
+const pilihanPerawatan = document.getElementById('jenis_perawatan');
+const kolomLainnya = document.getElementById('kolom_perawatan_lainnya');
+const inputLainnya = document.getElementById('jenis_perawatan_lainnya');
+
+function tampilkanKolomLainnya() {
+
+    const pilihLainnya = pilihanPerawatan.value === 'Lainnya';
+
+    kolomLainnya.style.display = pilihLainnya ? 'flex' : 'none';
+    inputLainnya.required = pilihLainnya;
+
+    if (!pilihLainnya) {
+        inputLainnya.value = '';
+    }
+}
+
+pilihanPerawatan.addEventListener('change', tampilkanKolomLainnya);
+tampilkanKolomLainnya();
+</script>
 
 </body>
 </html>

@@ -12,6 +12,16 @@ require_once __DIR__ . "/../../config/database.php";
 
 $pesan = "";
 
+$pilihan_perawatan = [
+    'Behel',
+    'Kontrol Gigi',
+    'Scaling',
+    'Tambal Gigi'
+];
+
+$jenis_perawatan_pilihan = $_POST['jenis_perawatan'] ?? '';
+$jenis_perawatan_lainnya = trim($_POST['jenis_perawatan_lainnya'] ?? '');
+
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
     $nama_lengkap = trim($_POST['nama_lengkap'] ?? '');
@@ -24,7 +34,12 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         ? $_POST['tanggal_mulai_perawatan']
         : null;
 
-    $jenis_perawatan = $_POST['jenis_perawatan'] ?? '';
+    // Jika memilih Lainnya, gunakan isi kolom sendiri
+    if ($jenis_perawatan_pilihan === 'Lainnya') {
+        $jenis_perawatan = $jenis_perawatan_lainnya;
+    } else {
+        $jenis_perawatan = $jenis_perawatan_pilihan;
+    }
 
     if (
         $nama_lengkap === '' ||
@@ -34,10 +49,18 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         $no_telepon === ''
     ) {
         $pesan = "Semua data wajib diisi kecuali tanggal mulai perawatan.";
+    } elseif (!preg_match('/^[0-9]{12,13}$/', $no_telepon)) {
+        $pesan = "Nomor HP harus terdiri dari 12 sampai 13 angka saja.";
     } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
         $pesan = "Format email tidak valid.";
     } elseif (strlen($password) < 8) {
         $pesan = "Password minimal 8 karakter.";
+    } elseif (
+        !in_array($jenis_perawatan_pilihan, array_merge($pilihan_perawatan, ['Lainnya']), true)
+    ) {
+        $pesan = "Silakan pilih jenis perawatan.";
+    } elseif ($jenis_perawatan === '') {
+        $pesan = "Silakan isi jenis perawatan lainnya.";
     } else {
 
         $cek = mysqli_prepare(
@@ -259,6 +282,12 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             transform: translateY(-2px);
         }
 
+        .patient-form-hint {
+            color: #96a7b8;
+            font-size: 10px;
+            line-height: 1.5;
+        }
+
         @media (max-width: 768px) {
             .patient-form-grid {
                 grid-template-columns: 1fr;
@@ -382,9 +411,20 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
                     <div class="patient-form-group">
                         <label>Nomor Telepon</label>
-                        <input type="text" name="no_telepon"
+                        <input
+                            type="text"
+                            name="no_telepon"
+                            id="no_telepon"
                             value="<?= htmlspecialchars($_POST['no_telepon'] ?? ''); ?>"
-                            placeholder="Masukkan nomor telepon" required>
+                            placeholder="Masukkan 12-13 angka"
+                            inputmode="numeric"
+                            minlength="12"
+                            maxlength="13"
+                            pattern="[0-9]{12,13}"
+                            title="Nomor HP harus terdiri dari 12 sampai 13 angka."
+                            oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 13)"
+                            required>
+                        <small class="patient-form-hint">Nomor HP hanya boleh angka, sebanyak 12–13 digit.</small>
                     </div>
 
                     <div class="patient-form-group">
@@ -395,12 +435,33 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
                     <div class="patient-form-group">
                         <label>Jenis Perawatan</label>
-                        <select name="jenis_perawatan" required>
+                        <select name="jenis_perawatan" id="jenis_perawatan" required>
                             <option value="">-- Pilih Jenis Perawatan --</option>
-                            <option value="Behel" <?= ($_POST['jenis_perawatan'] ?? '') == 'Behel' ? 'selected' : ''; ?>>Behel</option>
-                            <option value="Kontrol Gigi" <?= ($_POST['jenis_perawatan'] ?? '') == 'Kontrol Gigi' ? 'selected' : ''; ?>>Kontrol Gigi</option>
-                            <option value="Lainnya" <?= ($_POST['jenis_perawatan'] ?? '') == 'Lainnya' ? 'selected' : ''; ?>>Lainnya</option>
+
+                            <?php foreach ($pilihan_perawatan as $pilihan) : ?>
+                                <option value="<?= htmlspecialchars($pilihan); ?>"
+                                    <?= $jenis_perawatan_pilihan === $pilihan ? 'selected' : ''; ?>>
+                                    <?= htmlspecialchars($pilihan); ?>
+                                </option>
+                            <?php endforeach; ?>
+
+                            <option value="Lainnya"
+                                <?= $jenis_perawatan_pilihan === 'Lainnya' ? 'selected' : ''; ?>>
+                                Lainnya
+                            </option>
                         </select>
+                    </div>
+
+                    <div class="patient-form-group" id="kolom_perawatan_lainnya"
+                        style="<?= $jenis_perawatan_pilihan === 'Lainnya' ? '' : 'display:none;'; ?>">
+
+                        <label>Masukkan Jenis Perawatan</label>
+                        <input type="text"
+                            name="jenis_perawatan_lainnya"
+                            id="jenis_perawatan_lainnya"
+                            value="<?= htmlspecialchars($jenis_perawatan_lainnya); ?>"
+                            placeholder="Contoh: Cabut Gigi"
+                            <?= $jenis_perawatan_pilihan === 'Lainnya' ? 'required' : ''; ?>>
                     </div>
 
                 </div>
@@ -425,6 +486,26 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     </main>
 
 </div>
+
+<script>
+const pilihanPerawatan = document.getElementById('jenis_perawatan');
+const kolomLainnya = document.getElementById('kolom_perawatan_lainnya');
+const inputLainnya = document.getElementById('jenis_perawatan_lainnya');
+
+function tampilkanKolomLainnya() {
+    const pilihLainnya = pilihanPerawatan.value === 'Lainnya';
+
+    kolomLainnya.style.display = pilihLainnya ? 'flex' : 'none';
+    inputLainnya.required = pilihLainnya;
+
+    if (!pilihLainnya) {
+        inputLainnya.value = '';
+    }
+}
+
+pilihanPerawatan.addEventListener('change', tampilkanKolomLainnya);
+tampilkanKolomLainnya();
+</script>
 
 </body>
 </html>
