@@ -1,14 +1,18 @@
-
 <?php
 
-// Contoh konfigurasi database untuk pengguna lain
+$host = getenv("MYSQLHOST");
+$username = getenv("MYSQLUSER");
+$password = getenv("MYSQLPASSWORD");
+$database = getenv("MYSQLDATABASE");
+$port = getenv("MYSQLPORT");
 
-$host = "localhost";
-$username = "root";
-$password = " ";
-$database = "db_innovation_dental_care";
-
-$conn = mysqli_connect($host, $username, $password, $database);
+$conn = mysqli_connect(
+    $host,
+    $username,
+    $password,
+    $database,
+    (int)$port
+);
 
 if (!$conn) {
     die("Koneksi database gagal: " . mysqli_connect_error());
