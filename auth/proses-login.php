@@ -3,7 +3,7 @@
 session_start();
 
 $conn = null;
-require_once __DIR__ . "/../config/database.php";
+require_once __DIR__ . "/../config/database.example.php";
 
 // Pastikan form dikirim menggunakan POST
 if ($_SERVER["REQUEST_METHOD"] !== "POST") {
