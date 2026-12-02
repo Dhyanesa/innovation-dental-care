@@ -30,8 +30,6 @@ $result = mysqli_query($conn, $query);
 if (!$result) {
     die("Gagal mengambil data pasien: " . mysqli_error($conn));
 }
-
-$total_pasien = mysqli_num_rows($result);
 ?>
 
 <!DOCTYPE html>
@@ -46,54 +44,15 @@ $total_pasien = mysqli_num_rows($result);
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-    <link rel="stylesheet" href="/innovation_dental_care/assets/css/style.css?v=3">
+    <link rel="stylesheet" href="../../assets/css/style.css">
 
     <style>
-        /* TOMBOL EDIT */
-        .patient-edit-button {
-            display: inline-block !important;
-            padding: 9px 17px !important;
-            margin-right: 5px;
-            border-radius: 10px !important;
-            background: linear-gradient(135deg, #fff0b8, #ffe1a3) !important;
-            color: #98702b !important;
-            border: 1px solid #f5dfa2 !important;
-            font-family: 'Poppins', sans-serif;
-            font-size: 11px !important;
-            font-weight: 700 !important;
-            text-decoration: none !important;
-            transition: 0.3s;
-        }
-
-        .patient-edit-button:hover {
-            background: #ffdda0 !important;
-            transform: translateY(-2px);
-            box-shadow: 0 5px 12px rgba(210, 170, 90, 0.2);
-        }
-
-        /* TOMBOL HAPUS */
-        .patient-delete-button {
-            display: inline-block !important;
-            padding: 9px 17px !important;
-            border-radius: 10px !important;
-            background: linear-gradient(135deg, #ffe2eb, #ffcbdc) !important;
-            color: #b65d7a !important;
-            border: 1px solid #f5c5d5 !important;
-            font-family: 'Poppins', sans-serif;
-            font-size: 11px !important;
-            font-weight: 700 !important;
-            text-decoration: none !important;
-            transition: 0.3s;
-        }
-
-        .patient-delete-button:hover {
-            background: #ffc2d5 !important;
-            transform: translateY(-2px);
-            box-shadow: 0 5px 12px rgba(210, 120, 150, 0.2);
-        }
-
-        .patient-actions {
-            white-space: nowrap;
+        .patient-inactive-message {
+            display: block;
+            margin-top: 5px;
+            color: #d77f91;
+            font-size: 10px;
+            font-weight: 500;
         }
     </style>
 </head>
@@ -113,6 +72,7 @@ $total_pasien = mysqli_num_rows($result);
         <div class="sidebar-label">MENU UTAMA</div>
 
         <nav class="admin-menu">
+
             <a href="../dashboard.php">
                 <span>▦</span> Dashboard
             </a>
@@ -132,6 +92,7 @@ $total_pasien = mysqli_num_rows($result);
             <a href="../pengajuan/index.php">
                 <span>↻</span> Pengajuan Perubahan
             </a>
+
         </nav>
 
         <div class="sidebar-bottom">
@@ -146,7 +107,9 @@ $total_pasien = mysqli_num_rows($result);
     <!-- MAIN CONTENT -->
     <main class="admin-main">
 
+        <!-- TOPBAR -->
         <header class="admin-topbar">
+
             <div>
                 <span class="admin-greeting">ADMINISTRATOR PANEL</span>
                 <h2>Data Pasien</h2>
@@ -154,42 +117,34 @@ $total_pasien = mysqli_num_rows($result);
 
             <div class="admin-profile">
                 <div class="profile-icon">A</div>
+
                 <div>
-                    <strong><?= htmlspecialchars($_SESSION['nama_lengkap']); ?></strong>
+                    <strong>
+                        <?= htmlspecialchars($_SESSION['nama_lengkap'] ?? 'Admin'); ?>
+                    </strong>
                     <small>Administrator</small>
                 </div>
             </div>
+
         </header>
 
-        <!-- WELCOME -->
-        <section class="admin-welcome patient-welcome">
-            <div>
-                <span>PENGELOLAAN DATA PASIEN</span>
-                <h1>Data Pasien Klinik</h1>
-                <p>Kelola informasi dan akun pasien Innovation Dental Care dengan mudah.</p>
-            </div>
-
-            <div class="welcome-decoration">🦷</div>
-        </section>
-
-        <!-- PATIENT TABLE -->
+        <!-- KONTEN DATA PASIEN -->
         <section class="admin-content-card">
 
             <div class="content-heading">
+
                 <div>
                     <h3>Daftar Pasien</h3>
-                    <p>
-                        Terdapat
-                        <strong><?= $total_pasien; ?></strong>
-                        pasien terdaftar.
-                    </p>
+                    <p>Kelola data pasien Innovation Dental Care.</p>
                 </div>
 
                 <a href="tambah.php" class="patient-add-button">
                     + Tambah Pasien
                 </a>
+
             </div>
 
+            <!-- TABEL PASIEN -->
             <div class="admin-table-wrapper">
 
                 <table class="admin-table patient-table">
@@ -209,76 +164,95 @@ $total_pasien = mysqli_num_rows($result);
 
                     <tbody>
 
-                    <?php
-                    $no = 1;
+                        <?php if (mysqli_num_rows($result) > 0) { ?>
 
-                    if ($total_pasien > 0) {
-                        while ($row = mysqli_fetch_assoc($result)) {
-                    ?>
+                            <?php $no = 1; ?>
 
-                        <tr>
-                            <td><?= $no++; ?></td>
+                            <?php while ($row = mysqli_fetch_assoc($result)) { ?>
 
-                            <td>
-                                <strong>
-                                    <?= htmlspecialchars($row['nama_lengkap']); ?>
-                                </strong>
-                            </td>
+                                <?php
+                                $status = strtolower(
+                                    str_replace(' ', '_', $row['status_pasien'])
+                                );
 
-                            <td><?= htmlspecialchars($row['username']); ?></td>
+                                $status_tampil = ucfirst(
+                                    str_replace('_', ' ', $row['status_pasien'])
+                                );
+                                ?>
 
-                            <td><?= htmlspecialchars($row['email']); ?></td>
+                                <tr>
 
-                            <td><?= htmlspecialchars($row['no_telepon']); ?></td>
+                                    <td><?= $no++; ?></td>
 
-                            <td>
-                                <?= htmlspecialchars($row['jenis_perawatan']); ?>
-                            </td>
+                                    <td>
+                                        <strong>
+                                            <?= htmlspecialchars($row['nama_lengkap']); ?>
+                                        </strong>
+                                    </td>
 
-                            <td>
-                                <span class="patient-status status-pasien-<?= htmlspecialchars($row['status_pasien']); ?>">
-                                    <?= ucfirst(htmlspecialchars($row['status_pasien'])); ?>
-                                </span>
-                            </td>
+                                    <td>
+                                        <?= htmlspecialchars($row['username']); ?>
+                                    </td>
 
-                            <td class="patient-actions">
+                                    <td>
+                                        <?= htmlspecialchars($row['email']); ?>
+                                    </td>
 
-                                <a
-                                    href="edit.php?id=<?= (int) $row['id_pasien']; ?>"
-                                    class="patient-edit-button">
-                                    Edit
-                                </a>
+                                    <td>
+                                        <?= htmlspecialchars($row['no_telepon']); ?>
+                                    </td>
 
-                                <a
-                                    href="hapus.php?id=<?= (int) $row['id_pasien']; ?>"
-                                    class="patient-delete-button"
-                                    onclick="return confirm('Apakah kamu yakin ingin menghapus pasien ini?');">
-                                    Hapus
-                                </a>
+                                    <td>
+                                        <?= htmlspecialchars($row['jenis_perawatan']); ?>
+                                    </td>
 
-                            </td>
-                        </tr>
+                                    <td>
 
-                    <?php
-                        }
-                    } else {
-                    ?>
+                                        <span class="patient-status status-pasien-<?= htmlspecialchars($status); ?>">
+                                            <?= htmlspecialchars($status_tampil); ?>
+                                        </span>
 
-                        <tr>
-                            <td colspan="8" class="admin-empty">
-                                Belum ada data pasien.
-                            </td>
-                        </tr>
+                                        <?php if ($status === 'tidak_aktif') { ?>
+                                            <small class="patient-inactive-message">
+                                                Pasien sudah tidak aktif.
+                                            </small>
+                                        <?php } ?>
 
-                    <?php } ?>
+                                    </td>
+
+                                    <td class="patient-actions">
+
+                                        <a
+                                            href="edit.php?id=<?= (int) $row['id_pasien']; ?>"
+                                            class="patient-edit-button">
+                                            Edit
+                                        </a>
+
+                                    </td>
+
+                                </tr>
+
+                            <?php } ?>
+
+                        <?php } else { ?>
+
+                            <tr>
+                                <td colspan="8" class="admin-empty">
+                                    Belum ada data pasien.
+                                </td>
+                            </tr>
+
+                        <?php } ?>
 
                     </tbody>
+
                 </table>
 
             </div>
 
         </section>
 
+        <!-- FOOTER -->
         <footer class="admin-footer">
             © <?= date('Y'); ?> Innovation Dental Care Pontianak
         </footer>
